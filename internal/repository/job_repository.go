@@ -29,7 +29,14 @@ func (r *JobRepository) Create(
 	ctx context.Context,
 	job *models.Job,
 ) error {
+	return createJob(ctx, r.db, job)
+}
 
+type jobInserter interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+func createJob(ctx context.Context, db jobInserter, job *models.Job) error {
 	query := `
 		INSERT INTO jobs (
 			id,
@@ -43,7 +50,7 @@ func (r *JobRepository) Create(
           attempt_count, max_attempts, next_retry_at
 	`
 
-	err := r.db.QueryRow(
+	err := db.QueryRow(
 		ctx,
 		query,
 		job.ID,
