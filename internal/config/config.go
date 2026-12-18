@@ -38,6 +38,8 @@ type Config struct {
 
 	WorkerLeaseDuration     time.Duration
 	WorkerHeartbeatInterval time.Duration
+
+	Kafka KafkaConfig
 }
 
 func Load() (*Config, error) {
@@ -113,6 +115,15 @@ func Load() (*Config, error) {
 		)
 	}
 
+	kafkaConfig, err := LoadKafkaConfig()
+
+	if err != nil {
+		return nil, fmt.Errorf(
+			"load Kafka configuration: %w",
+			err,
+		)
+	}
+
 	cfg := &Config{
 		AppPort: getEnv("APP_PORT", "8080"),
 		AppEnv:  getEnv("APP_ENV", "development"),
@@ -142,6 +153,8 @@ func Load() (*Config, error) {
 
 		WorkerLeaseDuration:     workerLeaseDuration,
 		WorkerHeartbeatInterval: workerHeartbeatInterval,
+
+		Kafka: kafkaConfig,
 	}
 
 	return cfg, nil
