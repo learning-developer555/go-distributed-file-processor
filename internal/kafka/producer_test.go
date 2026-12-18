@@ -34,10 +34,18 @@ func newTestEvent(t *testing.T) *events.JobEvent {
 func TestBuildRecord(t *testing.T) {
 	event := newTestEvent(t)
 
+	// Simulate a durable event created before a broker outage.
+	event.CreatedAt = time.Now().UTC().Add(-24 * time.Hour)
+	originalCreatedAt := event.CreatedAt
+
+	before := time.Now().UTC()
+
 	record, err := buildRecord(
 		"file-processing.sandbox",
 		event,
 	)
+
+	after := time.Now().UTC()
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -51,8 +59,18 @@ func TestBuildRecord(t *testing.T) {
 		t.Fatalf("unexpected key: %s", record.Key)
 	}
 
-	if !record.Timestamp.Equal(event.CreatedAt) {
-		t.Fatal("unexpected record timestamp")
+	// Kafka record timestamp must reflect the publication attempt.
+	if record.Timestamp.Before(before) ||
+		record.Timestamp.After(after) {
+		t.Fatalf(
+			"unexpected publication timestamp: %v",
+			record.Timestamp,
+		)
+	}
+
+	// Original business event must not be modified.
+	if !event.CreatedAt.Equal(originalCreatedAt) {
+		t.Fatal("original event timestamp was modified")
 	}
 
 	var decoded events.JobEvent
@@ -74,9 +92,9 @@ func TestBuildRecord(t *testing.T) {
 		decoded.EventVersion != event.EventVersion ||
 		decoded.StoragePath != event.StoragePath ||
 		decoded.FileSize != event.FileSize ||
-		!decoded.CreatedAt.Equal(event.CreatedAt) {
+		!decoded.CreatedAt.Equal(originalCreatedAt) {
 
-		t.Fatal("record payload does not match event")
+		t.Fatal("record payload does not match original event")
 	}
 }
 
