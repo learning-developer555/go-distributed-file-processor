@@ -1,0 +1,32 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Compiled binaries
+bin/
+*.exe
+*.test
+*.out
+
+# Generated large test datasets
+testdata/crash-recovery.zip
+
+# Python cache
+__pycache__/
+*.pyc
+
+# macOS files
+.DS_Store
+
+# IDE configuration
+.idea/
+.vscode/
+
+# Logs and temporary files
+*.log
+tmp/
+
+# Test coverage
+coverage.out
+coverage.html

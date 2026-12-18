@@ -1,0 +1,3 @@
+{"transaction_id":"TXN001","customer_id":"CUST001","amount":250.50,"currency":"USD"}
+{"transaction_id":"TXN002","customer_id":"CUST002","amount":1250.00,"currency":"USD"}
+{"transaction_id":"TXN003","customer_id":"CUST003","amount":75.25,"currency":"USD"}
