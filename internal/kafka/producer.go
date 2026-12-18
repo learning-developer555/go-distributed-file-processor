@@ -48,7 +48,20 @@ func NewProducer(
 	ctx context.Context,
 	cfg config.KafkaConfig,
 ) (*Producer, error) {
+	producer, err := NewOfflineCapableProducer(cfg)
+	if err != nil {
+		return nil, err
+	}
+	if err := producer.Ping(ctx); err != nil {
+		producer.client.Close()
+		return nil, err
+	}
+	return producer, nil
+}
 
+// NewOfflineCapableProducer constructs the client without requiring a broker
+// at startup. Publication failures are handled by the durable outbox.
+func NewOfflineCapableProducer(cfg config.KafkaConfig) (*Producer, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, fmt.Errorf(
 			"validate Kafka producer configuration: %w",
@@ -87,22 +100,6 @@ func NewProducer(
 	if err != nil {
 		return nil, fmt.Errorf(
 			"%w: initialize client: %w",
-			ErrProducerUnavailable,
-			err,
-		)
-	}
-
-	pingCtx, cancel := context.WithTimeout(
-		ctx,
-		cfg.ProducerTimeout,
-	)
-	defer cancel()
-
-	if err := client.Ping(pingCtx); err != nil {
-		client.Close()
-
-		return nil, fmt.Errorf(
-			"%w: ping Kafka broker: %w",
 			ErrProducerUnavailable,
 			err,
 		)
@@ -178,7 +175,16 @@ func (p *Producer) Publish(
 		return nil, ErrProducerUnavailable
 	}
 
-	record, err := buildRecord(p.topic, event)
+	return p.PublishToTopic(ctx, p.topic, event)
+}
+
+// PublishToTopic uses the persisted destination instead of the current
+// default topic, so configuration changes do not silently reroute old events.
+func (p *Producer) PublishToTopic(ctx context.Context, topic string, event *events.JobEvent) (*PublishResult, error) {
+	if p == nil || p.client == nil {
+		return nil, ErrProducerUnavailable
+	}
+	record, err := buildRecord(topic, event)
 
 	if err != nil {
 		return nil, err

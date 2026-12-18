@@ -18,7 +18,7 @@ import (
 var ErrInvalidFile = errors.New("invalid ZIP file")
 
 type JobRepository interface {
-	Create(ctx context.Context, job *models.Job) error
+	CreateWithOutbox(ctx context.Context, job *models.Job, topic string) error
 	GetByID(ctx context.Context, id uuid.UUID) (*models.Job, error)
 }
 
@@ -37,18 +37,21 @@ type UploadService struct {
 	repository JobRepository
 	storage    ObjectStorage
 	maxSize    int64
+	jobsTopic  string
 }
 
 func NewUploadService(
 	repository JobRepository,
 	storage ObjectStorage,
 	maxSize int64,
+	jobsTopic string,
 ) *UploadService {
 
 	return &UploadService{
 		repository: repository,
 		storage:    storage,
 		maxSize:    maxSize,
+		jobsTopic:  jobsTopic,
 	}
 }
 
@@ -93,7 +96,7 @@ func (s *UploadService) Upload(
 		Status:      models.JobPending,
 	}
 
-	err = s.repository.Create(ctx, job)
+	err = s.repository.CreateWithOutbox(ctx, job, s.jobsTopic)
 
 	if err != nil {
 		// The database operation may have succeeded even if
@@ -113,7 +116,7 @@ func (s *UploadService) Upload(
 		// database outcome cannot be determined safely.
 		log.Printf("job %s requires reconciliation: %v", jobID, checkErr)
 
-		return nil, fmt.Errorf("persist job: %w", err)
+		return nil, fmt.Errorf("persist job and outbox event: %w", err)
 	}
 
 	return job, nil
