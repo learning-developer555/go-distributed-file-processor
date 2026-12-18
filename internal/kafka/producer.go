@@ -139,8 +139,7 @@ func buildRecord(
 		Topic:     topic,
 		Key:       []byte(event.Key()),
 		Value:     payload,
-		Timestamp: event.CreatedAt,
-
+		Timestamp: time.Now().UTC(),
 		Headers: []kgo.RecordHeader{
 			{
 				Key:   "event_id",
