@@ -225,8 +225,13 @@ func TestOutboxKafkaRoundTrip(t *testing.T) {
 	}()
 
 	job := outboxFixture(t, db)
-	if err := NewJobRepository(db).CreateWithOutbox(ctx, job, outboxTestTopic); err != nil {
+	job.RequiresKafkaDispatch = true
+	jobs := NewJobRepository(db)
+	if err := jobs.CreateWithOutbox(ctx, job, outboxTestTopic); err != nil {
 		t.Fatal(err)
+	}
+	if claimed, err := jobs.ClaimNextJobWithLease(ctx, "dispatch-test", time.Minute); err != nil || claimed != nil {
+		t.Fatalf("job claim before Kafka dispatch: job=%v, err=%v", claimed, err)
 	}
 	p, err := outbox.NewPublisher(NewOutboxRepository(db), producer, "round-trip", time.Second, cfg.ProducerTimeout)
 	if err != nil {
@@ -281,4 +286,69 @@ func TestOutboxKafkaRoundTrip(t *testing.T) {
 		}
 	}
 	t.Fatal("Kafka record not received before deadline")
+}
+
+// Exercise the same consumer group twice to simulate interruption after the
+// database commit and before the Kafka offset commit.
+func verifyKafkaDispatch(t *testing.T, ctx context.Context, brokers []string, jobs *JobRepository, target *events.JobEvent) {
+	t.Helper()
+	cfg := config.KafkaConsumerConfig{
+		Brokers: brokers, Topic: outboxTestTopic,
+		GroupID: "dispatch-test-" + uuid.NewString(), ClientID: "dispatch-test-consumer",
+		SessionTimeout:    config.DefaultKafkaConsumerSessionTimeout,
+		HeartbeatInterval: config.DefaultKafkaConsumerHeartbeatInterval,
+		RebalanceTimeout:  config.DefaultKafkaConsumerRebalanceTimeout,
+	}
+	handler, err := kafka.NewJobDispatchHandler(jobs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	consumeTarget := func(onTarget kafka.EventHandler) error {
+		consumer, err := kafka.NewConsumer(ctx, cfg)
+		if err != nil {
+			return err
+		}
+		defer consumer.Close()
+		for ctx.Err() == nil {
+			found := false
+			committed, err := consumer.ProcessNext(ctx, func(ctx context.Context, event *events.JobEvent) error {
+				if event.EventID != target.EventID {
+					return nil
+				}
+				found = true
+				return onTarget(ctx, event)
+			})
+			if err != nil {
+				return err
+			}
+			if found && committed {
+				return nil
+			}
+		}
+		return ctx.Err()
+	}
+	interrupted := errors.New("simulated interruption before offset commit")
+	if err := consumeTarget(func(ctx context.Context, event *events.JobEvent) error {
+		if err := handler(ctx, event); err != nil {
+			return err
+		}
+		return interrupted
+	}); !errors.Is(err, interrupted) {
+		t.Fatalf("expected interruption after durable dispatch, got %v", err)
+	}
+	claimed, err := jobs.ClaimNextJobWithLease(ctx, "dispatch-test", time.Minute)
+	if err != nil || claimed == nil || claimed.ID != target.JobID || claimed.LeaseToken == nil {
+		t.Fatalf("job claim after Kafka dispatch: job=%v, err=%v", claimed, err)
+	}
+	if err := consumeTarget(handler); err != nil {
+		t.Fatalf("Kafka redelivery of dispatched job: %v", err)
+	}
+	job, err := jobs.GetByID(ctx, claimed.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job.Status != models.JobProcessing || job.AttemptCount != claimed.AttemptCount ||
+		job.LeaseToken == nil || *job.LeaseToken != *claimed.LeaseToken {
+		t.Fatalf("Kafka redelivery changed the worker lease: %+v", job)
+	}
 }

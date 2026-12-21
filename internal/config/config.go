@@ -39,7 +39,8 @@ type Config struct {
 	WorkerLeaseDuration     time.Duration
 	WorkerHeartbeatInterval time.Duration
 
-	Kafka KafkaConfig
+	Kafka                KafkaConfig
+	RequireKafkaDispatch bool
 }
 
 func Load() (*Config, error) {
@@ -124,9 +125,15 @@ func Load() (*Config, error) {
 		)
 	}
 
+	requireKafkaDispatch, err := strconv.ParseBool(getEnv("REQUIRE_KAFKA_DISPATCH", "false"))
+	if err != nil {
+		return nil, fmt.Errorf("invalid REQUIRE_KAFKA_DISPATCH: %w", err)
+	}
+
 	cfg := &Config{
-		AppPort: getEnv("APP_PORT", "8080"),
-		AppEnv:  getEnv("APP_ENV", "development"),
+		RequireKafkaDispatch: requireKafkaDispatch,
+		AppPort:              getEnv("APP_PORT", "8080"),
+		AppEnv:               getEnv("APP_ENV", "development"),
 
 		PostgresHost:     getEnv("POSTGRES_HOST", "localhost"),
 		PostgresPort:     getEnv("POSTGRES_PORT", "5432"),

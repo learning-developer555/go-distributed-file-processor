@@ -136,3 +136,54 @@ go test -race -count=1 -timeout=5m ./internal/kafka
   production file-processing worker.
 - Integration tests should not run concurrently
   against the same dedicated test topics.
+
+## Run the dispatch consumer
+
+Apply migration 000006 to the application database with the normal migration
+runner before starting upgraded API and worker binaries. Apply it separately
+to the dedicated test database before running PostgreSQL integration tests.
+
+1. Upgrade all workers so every claim honors the dispatch requirement.
+2. Run the outbox publisher and dispatch consumer in separate processes with the
+   same jobs topic as the API. Use a stable consumer group dedicated to dispatch.
+
+   ```bash
+   go run ./cmd/outbox-publisher
+   ```
+
+   ```bash
+   go run ./cmd/kafka-consumer
+   ```
+
+3. Set `REQUIRE_KAFKA_DISPATCH=true` in the API environment and restart the API.
+   Existing jobs retain their original eligibility. New uploads wait for the
+   consumer to record dispatch before any worker can claim them.
+
+PostgreSQL commits the event ID and dispatch timestamp before Kafka commits its
+offset. A restart between those commits can redeliver the event. Replaying the
+same event leaves the dispatch timestamp, worker lease and attempts intact.
+The dispatch authorization survives job retries and expired-lease recovery.
+
+If Kafka is unavailable, gated jobs remain pending while the outbox retains their
+events for publication. If the consumer exits on a transient failure, restart it
+with the same group after connectivity recovers. On a permanent event error,
+investigate the reported event and job before resuming. The failing record is
+left uncommitted, and there is no automatic quarantine or skipping. A fresh
+consumer group starts at the earliest retained offset, so its history must
+correspond to the application database.
+
+Disabling the API flag affects future uploads only. Keep the dispatch consumer
+running until previously gated jobs have been handed off. Keep migration 000006
+in place while running the upgraded binaries.
+
+### Verify the handoff locally
+
+With the integration test topic provisioned, the dedicated test database empty
+and migrated, and `TEST_DATABASE_URL` and `TEST_KAFKA_BROKERS` set, run:
+
+```bash
+go test -v -count=1 ./internal/repository -run '^TestOutboxKafkaRoundTrip$'
+```
+
+This checks publication, claim eligibility before and after dispatch, and
+Kafka redelivery after a simulated interruption between the two commits.

@@ -61,6 +61,7 @@ func main() {
 		objectStorage,
 		cfg.MaxUploadSize,
 		cfg.Kafka.JobsTopic,
+		cfg.RequireKafkaDispatch,
 	)
 
 	// Configure Gin.

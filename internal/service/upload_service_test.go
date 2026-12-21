@@ -73,7 +73,7 @@ func TestUploadCreatesJobAndOutbox(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			store := &uploadStorageStub{err: tc.storageErr}
 			repo := &uploadRepoStub{storage: store, createErr: tc.createErr, lookupErr: tc.lookupErr}
-			svc := NewUploadService(repo, store, 100, "jobs-topic")
+			svc := NewUploadService(repo, store, 100, "jobs-topic", false)
 			job, err := svc.Upload(context.Background(), "example.zip", strings.NewReader("test"), 4)
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("unexpected error: %v", err)

@@ -30,11 +30,12 @@ type Job struct {
 	StartedAt        *time.Time `json:"started_at,omitempty"`
 	CompletedAt      *time.Time `json:"completed_at,omitempty"`
 
-	WorkerID       *string    `json:"worker_id,omitempty"`
-	LeaseToken     *uuid.UUID `json:"-"`
-	LeaseExpiresAt *time.Time `json:"lease_expires_at,omitempty"`
-	HeartbeatAt    *time.Time `json:"heartbeat_at,omitempty"`
-	AttemptCount   int        `json:"attempt_count"`
-	MaxAttempts    int        `json:"max_attempts"`
-	NextRetryAt    time.Time  `json:"next_retry_at"`
+	WorkerID              *string    `json:"worker_id,omitempty"`
+	LeaseToken            *uuid.UUID `json:"-"`
+	LeaseExpiresAt        *time.Time `json:"lease_expires_at,omitempty"`
+	HeartbeatAt           *time.Time `json:"heartbeat_at,omitempty"`
+	AttemptCount          int        `json:"attempt_count"`
+	MaxAttempts           int        `json:"max_attempts"`
+	NextRetryAt           time.Time  `json:"next_retry_at"`
+	RequiresKafkaDispatch bool       `json:"-"`
 }
