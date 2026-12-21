@@ -2,12 +2,15 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/twmb/franz-go/pkg/kgo"
 
 	"github.com/learning-developer555/go-distributed-file-processor/internal/config"
 	"github.com/learning-developer555/go-distributed-file-processor/internal/database"
@@ -45,7 +48,8 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	consumer, err := kafka.NewConsumer(ctx, consumerCfg)
+	rejections := repository.NewKafkaRejectionRepository(db)
+	consumer, err := kafka.NewConsumerWithRejectionHandler(ctx, consumerCfg, quarantineRejection(rejections, consumerCfg.GroupID))
 	if err != nil {
 		return fmt.Errorf("start Kafka consumer: %w", err)
 	}
@@ -56,4 +60,34 @@ func run() error {
 		defer cancel()
 		return handler(dispatchCtx, event)
 	})
+}
+
+func quarantineRejection(rejections *repository.KafkaRejectionRepository, group string) kafka.RejectionHandler {
+	return func(ctx context.Context, record *kgo.Record, cause error) error {
+		reason := permanentRejectionReason(cause)
+		if reason == "" {
+			return cause
+		}
+		rejectionCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		if err := rejections.Record(rejectionCtx, group, record.Topic,
+			record.Partition, record.Offset, reason, record.Key, record.Value); err != nil {
+			return errors.Join(cause, err)
+		}
+		log.Printf("Quarantined Kafka record %s/%d/%d: %s", record.Topic, record.Partition, record.Offset, reason)
+		return nil
+	}
+}
+
+func permanentRejectionReason(err error) string {
+	switch {
+	case errors.Is(err, kafka.ErrInvalidKafkaRecord):
+		return "invalid_record"
+	case errors.Is(err, repository.ErrJobNotFound):
+		return "job_not_found"
+	case errors.Is(err, repository.ErrJobDispatchConflict):
+		return "dispatch_conflict"
+	default:
+		return ""
+	}
 }

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/twmb/franz-go/pkg/kgo"
+
 	"github.com/learning-developer555/go-distributed-file-processor/internal/events"
 )
 
@@ -75,22 +77,8 @@ func (c *Consumer) ProcessNext(
 		}
 	}()
 
-	// Step 1: Decode and validate the Kafka event.
-	event, err := DecodeJobEvent(record)
-
-	if err != nil {
+	if err := handleRecord(ctx, record, handler, c.reject); err != nil {
 		return false, err
-	}
-
-	// Step 2: Execute application-level handling.
-	if err := handler(ctx, event); err != nil {
-		return false, fmt.Errorf(
-			"%w: event_id=%s job_id=%s: %w",
-			ErrEventHandlingFailed,
-			event.EventID,
-			event.JobID,
-			err,
-		)
 	}
 
 	// Do not commit if processing was interrupted.
@@ -122,4 +110,26 @@ func (c *Consumer) ProcessNext(
 	success = true
 
 	return true, nil
+}
+
+// RejectionHandler returns nil only after the failed record is durably handled.
+// Return the original error for failures that must be retried.
+type RejectionHandler func(context.Context, *kgo.Record, error) error
+
+func handleRecord(ctx context.Context, record *kgo.Record, handler EventHandler, reject RejectionHandler) error {
+	event, err := DecodeJobEvent(record)
+	if err == nil {
+		if err = handler(ctx, event); err != nil {
+			err = fmt.Errorf("%w: event_id=%s job_id=%s: %w",
+				ErrEventHandlingFailed, event.EventID, event.JobID, err)
+		}
+	}
+	if err == nil || reject == nil || ctx.Err() != nil {
+		return err
+	}
+	if rejectionErr := reject(ctx, record, err); rejectionErr != nil {
+		return fmt.Errorf("handle Kafka record at %s/%d/%d: %w",
+			record.Topic, record.Partition, record.Offset, rejectionErr)
+	}
+	return nil
 }

@@ -139,7 +139,7 @@ go test -race -count=1 -timeout=5m ./internal/kafka
 
 ## Run the dispatch consumer
 
-Apply migration 000006 to the application database with the normal migration
+Apply migrations 000006 and 000007 to the application database with the normal migration
 runner before starting upgraded API and worker binaries. Apply it separately
 to the dedicated test database before running PostgreSQL integration tests.
 
@@ -166,14 +166,38 @@ The dispatch authorization survives job retries and expired-lease recovery.
 
 If Kafka is unavailable, gated jobs remain pending while the outbox retains their
 events for publication. If the consumer exits on a transient failure, restart it
-with the same group after connectivity recovers. On a permanent event error,
-investigate the reported event and job before resuming. The failing record is
-left uncommitted, and there is no automatic quarantine or skipping. A fresh
-consumer group starts at the earliest retained offset, so its history must
-correspond to the application database.
+with the same group after connectivity recovers. The dispatch consumer saves
+invalid records, events for missing jobs, and dispatch conflicts in
+`kafka_rejections` before committing their offsets. If saving the rejection
+fails, the offset stays uncommitted for redelivery. Kafka offsets are scoped
+to the consumer group, topic, and partition. A new group reads from the
+earliest retained offset.
+
+### Inspect and recover rejected events
+
+```sql
+SELECT rejected_at, consumer_group, topic, partition_id, record_offset,
+       reason, payload_bytes, encode(record_key, 'escape') AS record_key
+FROM kafka_rejections
+ORDER BY rejected_at DESC
+LIMIT 25;
+```
+
+Use the record key to locate the job and its outbox entry in PostgreSQL.
+Review the stored payload if needed. The table retains up to 64 KiB of the
+payload and 1 KiB of the key. It stores the original payload size separately.
+
+For a recoverable job, fix the underlying issue, then republish its
+authoritative outbox event through the normal publisher with the original event
+ID, job key, and event headers. This produces a new Kafka offset. Re-delivery
+of a previously dispatched event is safe. A dispatch conflict requires
+reconciling the job's recorded event ID with its PostgreSQL outbox entry before
+republishing. Keep the rejection row for investigation. There is no automatic
+replay or retention policy.
+
 
 Disabling the API flag affects future uploads only. Keep the dispatch consumer
-running until previously gated jobs have been handed off. Keep migration 000006
+running until previously gated jobs have been handed off. Keep migrations 000006 and 000007
 in place while running the upgraded binaries.
 
 ### Verify the handoff locally
