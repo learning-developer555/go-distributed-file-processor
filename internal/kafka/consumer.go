@@ -26,6 +26,7 @@ type Consumer struct {
 	topic     string
 	group     string
 	closeOnce sync.Once
+	reject    RejectionHandler
 
 	assignmentMu sync.RWMutex
 	assignments  map[string]map[int32]struct{}
@@ -37,12 +38,23 @@ func NewConsumer(
 	ctx context.Context,
 	cfg config.KafkaConsumerConfig,
 ) (*Consumer, error) {
+	return NewConsumerWithRejectionHandler(ctx, cfg, nil)
+}
+
+// NewConsumerWithRejectionHandler allows the consumer to commit records whose
+// permanent failure has been durably recorded by the rejection handler.
+func NewConsumerWithRejectionHandler(
+	ctx context.Context,
+	cfg config.KafkaConsumerConfig,
+	reject RejectionHandler,
+) (*Consumer, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
 	consumer := &Consumer{
 		topic:       cfg.Topic,
 		group:       cfg.GroupID,
+		reject:      reject,
 		assignments: make(map[string]map[int32]struct{}),
 	}
 
