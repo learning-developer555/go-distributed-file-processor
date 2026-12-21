@@ -43,9 +43,10 @@ func createJob(ctx context.Context, db jobInserter, job *models.Job) error {
 			filename,
 			storage_path,
 			file_size,
-			status
+			status,
+			requires_kafka_dispatch
 		)
-		VALUES ($1, $2, $3, $4, $5)
+		VALUES ($1, $2, $3, $4, $5, $6)
 		RETURNING created_at, updated_at,
           attempt_count, max_attempts, next_retry_at
 	`
@@ -58,6 +59,7 @@ func createJob(ctx context.Context, db jobInserter, job *models.Job) error {
 		job.StoragePath,
 		job.FileSize,
 		job.Status,
+		job.RequiresKafkaDispatch,
 	).Scan(
 		&job.CreatedAt,
 		&job.UpdatedAt,
@@ -99,7 +101,8 @@ func (r *JobRepository) GetByID(
 			heartbeat_at,
 			attempt_count,
 			max_attempts,
-			next_retry_at
+			next_retry_at,
+			requires_kafka_dispatch
 		FROM jobs
 		WHERE id = $1
 	`
@@ -131,6 +134,7 @@ func (r *JobRepository) GetByID(
 		&job.AttemptCount,
 		&job.MaxAttempts,
 		&job.NextRetryAt,
+		&job.RequiresKafkaDispatch,
 	)
 
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -166,6 +170,7 @@ func (r *JobRepository) ClaimNextJobWithLease(
 			SELECT id
 			FROM jobs
 			WHERE status = 'PENDING'
+			  AND (NOT requires_kafka_dispatch OR dispatched_at IS NOT NULL)
 			  AND next_retry_at <= NOW()
 			  AND attempt_count < max_attempts
 			ORDER BY created_at ASC, id ASC
@@ -207,7 +212,8 @@ func (r *JobRepository) ClaimNextJobWithLease(
 			j.heartbeat_at,
 			j.attempt_count,
 			j.max_attempts,
-			j.next_retry_at
+			j.next_retry_at,
+			j.requires_kafka_dispatch
 	`
 
 	var job models.Job
@@ -239,6 +245,7 @@ func (r *JobRepository) ClaimNextJobWithLease(
 		&job.AttemptCount,
 		&job.MaxAttempts,
 		&job.NextRetryAt,
+		&job.RequiresKafkaDispatch,
 	)
 
 	if errors.Is(err, pgx.ErrNoRows) {

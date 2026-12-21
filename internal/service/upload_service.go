@@ -34,10 +34,11 @@ type ObjectStorage interface {
 }
 
 type UploadService struct {
-	repository JobRepository
-	storage    ObjectStorage
-	maxSize    int64
-	jobsTopic  string
+	repository           JobRepository
+	storage              ObjectStorage
+	maxSize              int64
+	jobsTopic            string
+	requireKafkaDispatch bool
 }
 
 func NewUploadService(
@@ -45,13 +46,15 @@ func NewUploadService(
 	storage ObjectStorage,
 	maxSize int64,
 	jobsTopic string,
+	requireKafkaDispatch bool,
 ) *UploadService {
 
 	return &UploadService{
-		repository: repository,
-		storage:    storage,
-		maxSize:    maxSize,
-		jobsTopic:  jobsTopic,
+		repository:           repository,
+		storage:              storage,
+		maxSize:              maxSize,
+		jobsTopic:            jobsTopic,
+		requireKafkaDispatch: requireKafkaDispatch,
 	}
 }
 
@@ -89,11 +92,12 @@ func (s *UploadService) Upload(
 	}
 
 	job := &models.Job{
-		ID:          jobID,
-		Filename:    filepath.Base(filename),
-		StoragePath: objectName,
-		FileSize:    size,
-		Status:      models.JobPending,
+		ID:                    jobID,
+		Filename:              filepath.Base(filename),
+		StoragePath:           objectName,
+		FileSize:              size,
+		Status:                models.JobPending,
+		RequiresKafkaDispatch: s.requireKafkaDispatch,
 	}
 
 	err = s.repository.CreateWithOutbox(ctx, job, s.jobsTopic)
