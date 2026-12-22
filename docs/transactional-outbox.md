@@ -1,4 +1,4 @@
-# Transactional outbox (Phase 4.4)
+# Transactional outbox
 
 The upload API writes the ZIP to object storage and then atomically inserts the
 job and immutable `file.uploaded` event into PostgreSQL. The API returns HTTP 202
@@ -14,13 +14,16 @@ flowchart LR
     O --> R[Outbox publisher]
     R --> K[Kafka jobs topic]
     R --> O
-    J --> W[Existing polling workers]
+    K --> D[Dispatch consumer]
+    D --> J
+    J --> W[Workers]
 ```
 
 ## Delivery semantics
 
-- PostgreSQL remains the source of truth; the current polling workers still work
-  regardless of Kafka. Kafka-based job consumers are a separate milestone.
+- PostgreSQL holds job and dispatch state. When Kafka dispatch is enabled, new
+  jobs become eligible for worker claims after the consumer records dispatch.
+  See the [Kafka consumer guide](kafka-consumer.md) for rollout and recovery.
 - Publishers claim one ready event with `FOR UPDATE SKIP LOCKED` and a unique
   lease token. Broker I/O takes place outside the database transaction.
 - A confirmed acknowledgement stores its partition and offset. Finalization

@@ -27,13 +27,13 @@ using Go and franz-go.
 3. Validate event fields and version.
 4. Verify partition key and event headers.
 5. Execute the application event handler.
-6. Commit the offset after successful handling.
+6. Commit the offset after successful dispatch or durable rejection.
 7. Release the rebalance block.
 8. Continue consuming.
 
-If validation, handling or offset commitment fails,
-the consumer stops to prevent subsequent commits
-from skipping an unsuccessful record.
+The dispatch executable stores permanent rejections in PostgreSQL and continues
+after that write commits. Temporary handling failures, failed rejection writes,
+and failed offset commits stop the consumer so the record can be redelivered.
 
 ## Delivery Semantics
 
@@ -123,19 +123,12 @@ export TEST_KAFKA_BROKERS=127.0.0.1:9092
 go test -race -count=1 -timeout=5m ./internal/kafka
 ```
 
-## Current Limitations
+## Current limitations
 
 - The local Kafka deployment uses a single broker.
 - Consumer handlers must respect context cancellation.
-- Long-running file processing requires a durable
-  handoff strategy.
-- Application-level event deduplication is pending.
-- Dead-letter queue handling is pending.
-- Invalid events currently stop the consumer.
-- The Kafka consumer is not yet connected to the
-  production file-processing worker.
-- Integration tests should not run concurrently
-  against the same dedicated test topics.
+- Rejected records require manual review, replay, and retention management.
+- Integration tests should not run concurrently against the same dedicated test topics.
 
 ## Run the dispatch consumer
 
