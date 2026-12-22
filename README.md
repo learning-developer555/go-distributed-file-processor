@@ -24,7 +24,18 @@ flowchart LR
     Storage -->|Stream ZIP| Worker
     Worker -->|Write results and job status| DB
     Client -->|Poll job status| API
+
+    subgraph Monitoring
+        Prometheus[Prometheus]
+        Grafana[Grafana dashboard]
+        Grafana -->|Query metrics| Prometheus
+    end
+    Prometheus -.->|Scrape metrics| API
 ```
+
+The API exposes PostgreSQL-backed job and dispatch metrics on a separate
+listener. Prometheus scrapes that endpoint and evaluates alert rules. Grafana
+queries Prometheus to show job outcomes, processing time, and dispatch delays.
 
 - **Transactional outbox.** The API writes the job and its upload event in one
   PostgreSQL transaction. The publisher retries delivery after a Kafka outage.
