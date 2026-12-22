@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"github.com/learning-developer555/go-distributed-file-processor/internal/api"
 	"github.com/learning-developer555/go-distributed-file-processor/internal/config"
 	"github.com/learning-developer555/go-distributed-file-processor/internal/database"
+	"github.com/learning-developer555/go-distributed-file-processor/internal/observability"
 	"github.com/learning-developer555/go-distributed-file-processor/internal/repository"
 	"github.com/learning-developer555/go-distributed-file-processor/internal/service"
 	"github.com/learning-developer555/go-distributed-file-processor/internal/storage"
@@ -88,13 +90,23 @@ func main() {
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
-	// Start the server without blocking shutdown handling.
-	serverErrors := make(chan error, 1)
+	servers := []*http.Server{server}
+	if metricsAddr := os.Getenv("METRICS_ADDR"); metricsAddr != "" {
+		servers = append(servers, &http.Server{
+			Addr: metricsAddr, Handler: observability.Handler(postgresPool),
+			ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second,
+		})
+	}
 
-	go func() {
-		log.Printf("API server listening on http://localhost:%s", cfg.AppPort)
-		serverErrors <- server.ListenAndServe()
-	}()
+	serverErrors := make(chan error, len(servers))
+	for _, srv := range servers {
+		go func() {
+			log.Printf("HTTP listener starting on %s", srv.Addr)
+			if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+				serverErrors <- fmt.Errorf("listen on %s: %w", srv.Addr, err)
+			}
+		}()
+	}
 
 	// Wait for either a server error or an OS shutdown signal.
 	ctx, stop := signal.NotifyContext(
@@ -119,10 +131,12 @@ func main() {
 		)
 		defer cancel()
 
-		if err := server.Shutdown(shutdownCtx); err != nil {
-			log.Printf("Graceful shutdown failed: %v", err)
-			if closeErr := server.Close(); closeErr != nil {
-				log.Printf("Force close failed: %v", closeErr)
+		for _, srv := range servers {
+			if err := srv.Shutdown(shutdownCtx); err != nil {
+				log.Printf("Graceful shutdown failed: %v", err)
+				if closeErr := srv.Close(); closeErr != nil {
+					log.Printf("Force close failed: %v", closeErr)
+				}
 			}
 		}
 	}
