@@ -1,0 +1,22 @@
+groups:
+  - name: fileprocessor
+    rules:
+      - alert: FileProcessorMetricsUnavailable
+        expr: up{job="fileprocessor"} == 0
+        for: 2m
+        annotations:
+          summary: "File processor metrics are unavailable"
+      - alert: FileProcessorOutboxDelayed
+        expr: fileprocessor_oldest_outbox_age_seconds > 60
+        for: 2m
+        annotations:
+          summary: "The oldest unpublished event has waited over a minute"
+      - alert: FileProcessorDispatchDelayed
+        expr: fileprocessor_oldest_dispatch_wait_seconds > 60
+        for: 2m
+        annotations:
+          summary: "The oldest job awaiting Kafka dispatch has waited over a minute"
+      - alert: FileProcessorRejectedRecord
+        expr: delta(fileprocessor_kafka_rejections[15m]) > 0
+        annotations:
+          summary: "Kafka rejection count increased in the last 15 minutes"

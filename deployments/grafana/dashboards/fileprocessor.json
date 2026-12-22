@@ -1,0 +1,204 @@
+{
+  "title": "Distributed File Processor",
+  "uid": "fileprocessor",
+  "schemaVersion": 39,
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "refresh": "15s",
+  "tags": [
+    "fileprocessor"
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "title": "Active jobs",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fileprocessor-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "fileprocessor_active_jobs",
+          "legendFormat": "{{status}}"
+        },
+        {
+          "refId": "B",
+          "expr": "fileprocessor_waiting_dispatch_jobs",
+          "legendFormat": "Pending and waiting for dispatch"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Job outcomes for uploads from the past hour",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fileprocessor-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "fileprocessor_job_outcomes_last_hour",
+          "legendFormat": "{{status}}"
+        },
+        {
+          "refId": "B",
+          "expr": "fileprocessor_retried_jobs_last_hour",
+          "legendFormat": "Jobs with a retry"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Mean successful attempt duration",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fileprocessor-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "fileprocessor_processing_seconds_last_hour / (fileprocessor_timed_jobs_last_hour > 0)",
+          "legendFormat": "Mean duration"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Oldest outstanding wait",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fileprocessor-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "fileprocessor_oldest_outbox_age_seconds",
+          "legendFormat": "Outbox age"
+        },
+        {
+          "refId": "B",
+          "expr": "fileprocessor_oldest_dispatch_wait_seconds",
+          "legendFormat": "Kafka dispatch wait"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Unpublished events",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fileprocessor-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "fileprocessor_outbox_backlog",
+          "legendFormat": "Outbox backlog"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Retained Kafka rejections",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fileprocessor-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "fileprocessor_kafka_rejections",
+          "legendFormat": "Rejected records"
+        }
+      ]
+    }
+  ]
+}

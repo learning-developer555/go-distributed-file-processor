@@ -101,6 +101,16 @@ job shows `COMPLETED`, three processed records, and zero failures.
 | `GET` | `/api/v1/jobs/:id` | Return job status and record counts |
 | `GET` | `/health`, `/health/db`, `/health/redis` | Check API and dependency health |
 
+## Monitoring, benchmarks, and deployment
+
+- [Deployment and operations guide](docs/deployment.md) walks through deploying
+  all four binaries with Docker Compose and bringing up Prometheus and Grafana.
+- [Performance guide](docs/performance.md) includes a repeatable 120,000-record
+  workload. On one local baseline, moving from one to two worker processes
+  raised throughput from 20,634 to 27,970 records per second.
+- [GitHub Actions workflow](.github/workflows/ci.yml) runs Go checks and an
+  end-to-end smoke test of the containerized app.
+
 ## Tests and design notes
 
 ```sh
@@ -123,11 +133,14 @@ docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh \
   --bootstrap-server localhost:9092 --create --if-not-exists \
   --topic file-processing.integration-test --partitions 3 --replication-factor 1
 export TEST_KAFKA_BROKERS=127.0.0.1:9092
-go test -count=1 ./...
+go test -race -p 1 -count=1 -timeout=5m ./...
 ```
 
 - [Transactional outbox and broker-outage test](docs/transactional-outbox.md)
 - [Kafka consumer, worker dispatch, and rejection recovery](docs/kafka-consumer.md)
+
+The live suite runs packages serially because integration fixtures share the
+dedicated test database.
 
 The Compose stack is a local development environment with a single Kafka broker.
 Production deployment, alerting, and automatic replay of rejected events are
